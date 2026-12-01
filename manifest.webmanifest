@@ -1,0 +1,15 @@
+{
+  "name": "おしゃべりカード",
+  "short_name": "おしゃべり",
+  "description": "一枚のカードから、広がる会話。日本語スモールトークのための質問カード。",
+  "lang": "ja",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F3EDE0",
+  "theme_color": "#F3EDE0",
+  "icons": [
+    { "src": "assets/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
