@@ -195,7 +195,12 @@
                   <button class="step-btn" type="button" data-step="-1" aria-label="1枚へらす">
                     <svg class="ui-icon" aria-hidden="true"><use href="#ui-minus"/></svg>
                   </button>
-                  <output class="count-out" id="count-out" aria-live="polite"><b id="count-value">20</b><span>枚</span></output>
+                  <label class="count-out" for="count-input">
+                    <input class="count-input" id="count-input" type="text" inputmode="numeric" pattern="[0-9]*"
+                           maxlength="3" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"
+                           aria-label="引く枚数（数字で入力）" aria-describedby="count-note" value="20">
+                    <span aria-hidden="true">枚</span>
+                  </label>
                   <button class="step-btn" type="button" data-step="1" aria-label="1枚ふやす">
                     <svg class="ui-icon" aria-hidden="true"><use href="#ui-plus"/></svg>
                   </button>

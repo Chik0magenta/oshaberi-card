@@ -110,7 +110,7 @@
     catToggleAll: $('#cat-toggle-all'),
     specialSwitch: $('#special-switch'),
     deckSummary: $('#deck-summary'),
-    countValue: $('#count-value'),
+    countInput: $('#count-input'),
     countPresets: $('#count-presets'),
     countNote: $('#count-note'),
     stepDown: $('.step-btn[data-step="-1"]'),
@@ -327,7 +327,7 @@
     var plan = deckCounts();
     var c = state.settings.count;
     var shown = plan.max ? plan.total : (c === 'all' ? 0 : c);
-    el.countValue.textContent = shown;
+    el.countInput.value = String(shown);
     el.stepDown.disabled = !plan.max || shown <= 1;
     el.stepUp.disabled = !plan.max || shown >= plan.max;
     $$('button', el.countPresets).forEach(function (b) {
@@ -918,6 +918,71 @@
       save();
       syncCount();
       updateSummary();
+    });
+
+    // card count: typed directly (digits only; full-width ０-９ from a Japanese IME are accepted)
+    var digitsOnly = function (s) {
+      return String(s)
+        .replace(/[０-９]/g, function (d) { return String.fromCharCode(d.charCodeAt(0) - 0xFEE0); })
+        .replace(/\D+/g, '')
+        .slice(0, 3);
+    };
+    var composing = false;
+    var applyTyped = function () {
+      var input = el.countInput;
+      var clean = digitsOnly(input.value);
+      if (clean !== input.value) {
+        var pos = Math.max(0, (input.selectionStart || clean.length) - (input.value.length - clean.length));
+        input.value = clean;
+        try { input.setSelectionRange(pos, pos); } catch (e) { /* not focused */ }
+      }
+      var n = parseInt(clean, 10);
+      if (n >= 1) {
+        // live preview: summary and buttons follow while typing; the field itself is clamped on commit
+        state.settings.count = n;
+        save();
+        updateSummary();
+        var plan = deckCounts();
+        el.stepDown.disabled = !plan.max || plan.total <= 1;
+        el.stepUp.disabled = !plan.max || plan.total >= plan.max;
+        $$('button', el.countPresets).forEach(function (b) {
+          b.setAttribute('aria-pressed', String(b.getAttribute('data-count') === String(n)));
+        });
+      }
+    };
+    var countBefore = null;           // setting when the field got focus (Esc / empty input restore it)
+    var restoreBefore = function () {
+      if (countBefore !== null) setCount(countBefore); else syncCount();
+    };
+    /** Range is 1 … the most cards the current selection allows; out-of-range input snaps into it. */
+    var commitTyped = function () {
+      var n = parseInt(digitsOnly(el.countInput.value), 10);
+      countBefore = null;
+      if (!(n >= 1)) { restoreBefore(); return; }   // empty or 0
+      var max = deckCounts().max;
+      if (max && n > max) {
+        setCount(max);
+        el.countNote.hidden = false;
+        el.countNote.innerHTML = ja('このカテゴリーでは最大 ' + max + ' 枚です。') +
+          '<span class="ko" lang="ko">선택한 카테고리로는 최대 ' + max + '장까지 뽑을 수 있어요.</span>';
+      } else {
+        setCount(n);
+      }
+    };
+    el.countInput.addEventListener('compositionstart', function () { composing = true; });
+    el.countInput.addEventListener('compositionend', function () { composing = false; applyTyped(); });
+    el.countInput.addEventListener('input', function () { if (!composing) applyTyped(); });
+    el.countInput.addEventListener('change', commitTyped);
+    el.countInput.addEventListener('blur', commitTyped);
+    el.countInput.addEventListener('focus', function () {
+      countBefore = state.settings.count;
+      el.countInput.select();
+    });
+    el.countInput.addEventListener('keydown', function (e) {
+      if (e.isComposing) return;
+      if (e.key === 'Enter') { e.preventDefault(); commitTyped(); el.countInput.blur(); }
+      else if (e.key === 'Escape') { e.preventDefault(); var b = countBefore; countBefore = null; if (b !== null) setCount(b); el.countInput.blur(); }
+      else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); stepCount(e.key === 'ArrowUp' ? 1 : -1); el.countInput.select(); }
     });
 
     // card count: presets, −/＋ (press and hold repeats)

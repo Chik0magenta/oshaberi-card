@@ -95,6 +95,7 @@
   }
 
   /**
+   * (If `count` is smaller than the number of categories, picks are purely random.)
    * Pick `count` question cards spread as evenly as possible over the selected
    * categories, and order them in shuffled "rounds" (each round visits every
    * category once in random order), so the mix stays even however far the
@@ -106,6 +107,15 @@
     categories.forEach(function (id) { pools[id] = []; });
     data.cards.forEach(function (c) { if (pools[c.category]) pools[c.category].push(c.id); });
     var cats = categories.filter(function (id) { return pools[id].length; });
+
+    // Too few cards to give every category even one: no fair ratio exists,
+    // so draw purely at random from all selected cards instead.
+    if (count < cats.length) {
+      var all = [];
+      cats.forEach(function (id) { all = all.concat(pools[id]); });
+      return shuffle(all, rand).slice(0, count);
+    }
+
     cats.forEach(function (id) { pools[id] = shuffle(pools[id], rand); });
 
     // quotas: hand out one card per category per pass (random order) until count is reached

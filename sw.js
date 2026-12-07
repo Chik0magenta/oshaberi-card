@@ -1,10 +1,10 @@
-/*
- * おしゃべりカード — service worker
+﻿/*
+ * ?듽걮?껁겧?듽궖?쇈깋 ??service worker
  * Same-origin files: network-first (always fresh online, cached copy offline).
  * Google Fonts: cache-first, so the typography also survives going offline.
  * Bump VERSION when the file list changes.
  */
-var VERSION = 'oshaberi-v2';
+var VERSION = 'oshaberi-v3';
 var SHELL = [
   './',
   './index.html',

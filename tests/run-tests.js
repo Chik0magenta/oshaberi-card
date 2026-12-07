@@ -186,7 +186,10 @@ test('deck has exactly the requested number of cards, no duplicates', () => {
 test('question cards are spread evenly: category counts differ by at most 1', () => {
   for (let seed = 1; seed <= 300; seed++) {
     const cats = Core.shuffle(allCats, seeded(seed * 5)).slice(0, 2 + (seed % 9));
-    const deck = Core.buildDeck(DATA, { categories: cats, specials: true, count: 3 + (seed % 50) }, seeded(seed));
+    const count = 3 + (seed % 50);
+    const plan = Core.deckPlan(DATA, { categories: cats, specials: true, count });
+    if (plan.general < cats.length) continue;   // too few for a fair split → pure random (tested below)
+    const deck = Core.buildDeck(DATA, { categories: cats, specials: true, count }, seeded(seed));
     const n = {};
     cats.forEach((c) => { n[c] = 0; });
     deck.filter((id) => !spSet.has(id)).forEach((id) => { n[catOf[id]]++; });
@@ -225,6 +228,21 @@ test('which cards and which categories get the extra card vary between decks', (
   }
   assert.ok(firsts.size > 20, `first cards: ${firsts.size}`);
   assert.ok(extras.size >= 8, `categories receiving the extra cards: ${extras.size}`);
+});
+test('fewer questions than categories → pure random (repeats of a category possible, every card reachable)', () => {
+  let sameCategoryTwice = 0;
+  const seen = new Set();
+  for (let seed = 1; seed <= 2000; seed++) {
+    const deck = Core.balancedGeneral(DATA, allCats, 4, seeded(seed));
+    assert.strictEqual(deck.length, 4);
+    assert.strictEqual(new Set(deck).size, 4, `dupes at seed ${seed}`);
+    deck.forEach((id) => seen.add(id));
+    if (new Set(deck.map((id) => catOf[id])).size < 4) sameCategoryTwice++;
+  }
+  // 10 categories × 7 cards: P(4 cards from 4 different categories) = 63/69·56/68·49/67 ≈ 0.55,
+  // so a repeated category should show up ≈ 45 % of the time (a balanced pick would give 0 %)
+  assert.ok(sameCategoryTwice > 780 && sameCategoryTwice < 1020, `same-category draws: ${sameCategoryTwice}/2000`);
+  assert.strictEqual(seen.size, 70, 'every question card can come up');
 });
 test('plan: specials ≈ 1 per 8, none below 5 cards, capped at the maximum', () => {
   const p = (count, cats = allCats, specials = true) => Core.deckPlan(DATA, { categories: cats, specials, count });

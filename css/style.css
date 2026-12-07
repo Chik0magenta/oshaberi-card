@@ -559,7 +559,19 @@ kbd {
   min-width: 64px; font-size: 13px; color: var(--ink-2);
   font-variant-numeric: tabular-nums lining-nums;
 }
-.count-out b { font-family: var(--font-display); font-weight: 700; font-size: 26px; line-height: 1; color: var(--ink); }
+.count-out { cursor: text; }
+.count-input {
+  width: 2.3em; padding: 2px 0 1px; margin: 0;
+  border: 0; border-bottom: 1.5px dashed var(--line-strong); border-radius: 0;
+  background: transparent; color: var(--ink);
+  font-family: var(--font-display); font-weight: 700; font-size: 26px; line-height: 1.1;
+  text-align: center; font-variant-numeric: tabular-nums lining-nums;
+  -webkit-appearance: none; appearance: none;
+  transition: border-color .15s, background-color .15s;
+}
+.count-input:hover { border-bottom-color: var(--green); }
+.count-input:focus { outline: none; border-bottom: 1.5px solid var(--green); background: rgba(31, 74, 58, .06); }
+.count-input:focus-visible { outline: 2.5px solid var(--green); outline-offset: 3px; }
 .count-presets { flex: 1 1 200px; display: flex; gap: 6px; }
 .count-presets button {
   flex: 1 1 0; min-width: 44px; min-height: 48px; padding: 0 6px; border-radius: 99px;
