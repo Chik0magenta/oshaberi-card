@@ -4,7 +4,7 @@
  * Google Fonts: cache-first, so the typography also survives going offline.
  * Bump VERSION when the file list changes.
  */
-var VERSION = 'oshaberi-v1';
+var VERSION = 'oshaberi-v2';
 var SHELL = [
   './',
   './index.html',

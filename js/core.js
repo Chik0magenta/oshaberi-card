@@ -13,6 +13,7 @@
 
   var STATE_VERSION = 1;
   var TEXT_SIZES = ['md', 'lg'];
+  var DEFAULT_COUNT = 20;
 
   /* ── Randomness ─────────────────────────────────────────── */
   function cryptoRandom() {
@@ -64,21 +65,92 @@
   }
 
   /**
-   * Build a shuffled deck (array of card ids) for the given settings.
-   * Specials are spread through the deck: never first, never back-to-back.
+   * How a deck of the requested size splits into question and special cards.
+   * settings.count: a number of cards, or 'all' (default) for every selected card.
+   *   max       — largest possible deck for these categories (all questions + their specials)
+   *   general   — question cards in the deck, special — special cards, total = general + special
+   *   capped    — the requested count was larger than max
+   */
+  function deckPlan(data, settings) {
+    var cats = {};
+    (settings.categories || []).forEach(function (id) { cats[id] = true; });
+    var available = data.cards.filter(function (c) { return cats[c.category]; }).length;
+    var spAvailable = settings.specials && data.specials ? data.specials.length : 0;
+    var maxSp = specialCountFor(available, spAvailable);
+    var max = available + maxSp;
+    if (!available) return { general: 0, special: 0, total: 0, max: 0, available: 0, capped: false };
+
+    var all = settings.count == null || settings.count === 'all';
+    var want = all ? max : settings.count;
+    var total = Math.max(1, Math.min(want, max));
+    var special = 0;
+    if (maxSp) {
+      // about one special per eight cards; none in very short decks
+      special = total === max ? maxSp : Math.min(maxSp, Math.round(total / 8));
+      special = total < 5 ? 0 : Math.max(1, special);
+    }
+    var general = total - special;
+    if (general > available) { general = available; special = total - general; }
+    return { general: general, special: special, total: total, max: max, available: available, capped: !all && want > max };
+  }
+
+  /**
+   * Pick `count` question cards spread as evenly as possible over the selected
+   * categories, and order them in shuffled "rounds" (each round visits every
+   * category once in random order), so the mix stays even however far the
+   * group gets, and the same category is never drawn twice in a row while
+   * another one is still available.
+   */
+  function balancedGeneral(data, categories, count, rand) {
+    var pools = {};
+    categories.forEach(function (id) { pools[id] = []; });
+    data.cards.forEach(function (c) { if (pools[c.category]) pools[c.category].push(c.id); });
+    var cats = categories.filter(function (id) { return pools[id].length; });
+    cats.forEach(function (id) { pools[id] = shuffle(pools[id], rand); });
+
+    // quotas: hand out one card per category per pass (random order) until count is reached
+    var quota = {};
+    cats.forEach(function (id) { quota[id] = 0; });
+    var left = count;
+    var progress = true;
+    while (left > 0 && progress) {
+      progress = false;
+      var pass = shuffle(cats, rand);
+      for (var i = 0; i < pass.length && left > 0; i++) {
+        if (quota[pass[i]] < pools[pass[i]].length) { quota[pass[i]]++; left--; progress = true; }
+      }
+    }
+
+    // order: rounds over the categories that still have picks left
+    var picks = {};
+    cats.forEach(function (id) { picks[id] = pools[id].slice(0, quota[id]); });
+    var seq = [];
+    var last = null;
+    for (;;) {
+      var round = shuffle(cats.filter(function (id) { return picks[id].length; }), rand);
+      if (!round.length) break;
+      if (round.length > 1 && round[0] === last) {
+        var t = round[0]; round[0] = round[1]; round[1] = t;
+      }
+      round.forEach(function (id) { seq.push(picks[id].shift()); });
+      last = round[round.length - 1];
+    }
+    return seq;
+  }
+
+  /**
+   * Build a deck (array of card ids) for the given settings.
+   * Questions are balanced across categories (see balancedGeneral);
+   * specials are spread through the deck: never first, never back-to-back.
    */
   function buildDeck(data, settings, rand) {
     rand = rand || cryptoRandom;
-    var cats = {};
-    (settings.categories || []).forEach(function (id) { cats[id] = true; });
-    var general = shuffle(
-      data.cards.filter(function (c) { return cats[c.category]; }).map(function (c) { return c.id; }),
-      rand
-    );
-    if (!general.length) return [];
-    if (!settings.specials || !data.specials || !data.specials.length) return general;
+    var plan = deckPlan(data, settings);
+    if (!plan.total) return [];
+    var general = balancedGeneral(data, settings.categories || [], plan.general, rand);
+    if (!plan.special) return general;
 
-    var specials = pickSpecials(data.specials, specialCountFor(general.length, data.specials.length), rand)
+    var specials = pickSpecials(data.specials, plan.special, rand)
       .map(function (s) { return s.id; });
     var n = general.length;
     var k = specials.length;
@@ -107,7 +179,13 @@
   }
 
   function defaultSettings(data) {
-    return { categories: allCategoryIds(data), specials: true, textSize: 'md' };
+    return { categories: allCategoryIds(data), specials: true, textSize: 'md', count: DEFAULT_COUNT };
+  }
+
+  /** 'all' or a whole number of cards (1–999). */
+  function sanitizeCount(v, fallback) {
+    if (v === 'all') return 'all';
+    return isInt(v) && v >= 1 && v <= 999 ? v : fallback;
   }
 
   function sanitizeSettings(raw, data) {
@@ -126,7 +204,9 @@
     return {
       categories: cats.length ? cats : def.categories,
       specials: typeof raw.specials === 'boolean' ? raw.specials : def.specials,
-      textSize: TEXT_SIZES.indexOf(raw.textSize) >= 0 ? raw.textSize : def.textSize
+      textSize: TEXT_SIZES.indexOf(raw.textSize) >= 0 ? raw.textSize : def.textSize,
+      // saves from before the count setting existed used the whole deck
+      count: raw.count === undefined ? 'all' : sanitizeCount(raw.count, def.count)
     };
   }
 
@@ -252,7 +332,10 @@
     shuffle: shuffle,
     specialCountFor: specialCountFor,
     pickSpecials: pickSpecials,
+    deckPlan: deckPlan,
+    balancedGeneral: balancedGeneral,
     buildDeck: buildDeck,
+    DEFAULT_COUNT: DEFAULT_COUNT,
     defaultSettings: defaultSettings,
     sanitizeSettings: sanitizeSettings,
     sanitizeSession: sanitizeSession,

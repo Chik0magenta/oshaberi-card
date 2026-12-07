@@ -110,6 +110,11 @@
     catToggleAll: $('#cat-toggle-all'),
     specialSwitch: $('#special-switch'),
     deckSummary: $('#deck-summary'),
+    countValue: $('#count-value'),
+    countPresets: $('#count-presets'),
+    countNote: $('#count-note'),
+    stepDown: $('.step-btn[data-step="-1"]'),
+    stepUp: $('.step-btn[data-step="1"]'),
     startButtons: $('.start-buttons'),
     btnStart: $('#btn-start'),
     btnNew: $('#btn-new'),
@@ -309,14 +314,45 @@
     var all = state.settings.categories.length === DATA.categories.length;
     el.catToggleAll.textContent = all ? 'すべて外す' : 'すべて選ぶ';
     el.specialSwitch.checked = !!state.settings.specials;
+    syncCount();
     updateSummary();
   }
 
   function deckCounts() {
-    var sel = selectedSet();
-    var general = DATA.cards.filter(function (c) { return sel[c.category]; }).length;
-    var sp = state.settings.specials ? Core.specialCountFor(general, (DATA.specials || []).length) : 0;
-    return { general: general, special: sp, total: general + sp };
+    return Core.deckPlan(DATA, state.settings);
+  }
+
+  /** Count stepper + presets. Shows the count the deck will really have. */
+  function syncCount() {
+    var plan = deckCounts();
+    var c = state.settings.count;
+    var shown = plan.max ? plan.total : (c === 'all' ? 0 : c);
+    el.countValue.textContent = shown;
+    el.stepDown.disabled = !plan.max || shown <= 1;
+    el.stepUp.disabled = !plan.max || shown >= plan.max;
+    $$('button', el.countPresets).forEach(function (b) {
+      var v = b.getAttribute('data-count');
+      b.setAttribute('aria-pressed', String(v === 'all' ? c === 'all' : c === Number(v)));
+    });
+    el.countNote.hidden = !plan.capped;
+    if (plan.capped) {
+      el.countNote.innerHTML = ja('このカテゴリーでは最大 ' + plan.max + ' 枚です。') +
+        '<span class="ko" lang="ko">선택한 카테고리로는 최대 ' + plan.max + '장까지 뽑을 수 있어요.</span>';
+    }
+  }
+
+  function setCount(value) {
+    state.settings.count = value;
+    save();
+    syncCount();
+    updateSummary();
+  }
+
+  function stepCount(dir) {
+    var plan = deckCounts();
+    if (!plan.max) return;
+    var next = Math.max(1, Math.min(plan.max, plan.total + dir));
+    if (next !== plan.total || state.settings.count === 'all') setCount(next);
   }
 
   function hasResume() {
@@ -336,7 +372,7 @@
         '<span>この山札</span><b>' + n.total + '</b><span>枚</span>' +
         '<span class="ko">（質問 ' + n.general + (n.special ? '・特別 ' + n.special : '') + '）</span>';
     }
-    var canStart = n.general > 0;
+    var canStart = n.total > 0;
     el.btnStart.disabled = !canStart && !hasResume();
     el.btnNew.disabled = !canStart;
   }
@@ -880,7 +916,39 @@
     el.specialSwitch.addEventListener('change', function () {
       state.settings.specials = el.specialSwitch.checked;
       save();
+      syncCount();
       updateSummary();
+    });
+
+    // card count: presets, −/＋ (press and hold repeats)
+    el.countPresets.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-count]');
+      if (!b) return;
+      var v = b.getAttribute('data-count');
+      setCount(v === 'all' ? 'all' : Number(v));
+    });
+    [el.stepDown, el.stepUp].forEach(function (btn) {
+      var dir = Number(btn.getAttribute('data-step'));
+      var hold = 0;
+      var byPointer = false;
+      var stop = function () { window.clearTimeout(hold); window.clearInterval(hold); hold = 0; };
+      btn.addEventListener('pointerdown', function (e) {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        byPointer = true;
+        stepCount(dir);
+        stop();
+        hold = window.setTimeout(function () {
+          hold = window.setInterval(function () {
+            if (btn.disabled) { stop(); return; }
+            stepCount(dir);
+          }, 70);
+        }, 420);
+      });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (t) { btn.addEventListener(t, stop); });
+      btn.addEventListener('click', function () {
+        if (byPointer) { byPointer = false; return; }   // already stepped on pointerdown
+        stepCount(dir);                                  // keyboard (Enter / Space)
+      });
     });
     el.btnStart.addEventListener('click', function () {
       if (hasResume()) resumeSession(); else startNewSession();

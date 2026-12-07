@@ -121,8 +121,8 @@ test('deck contains each selected card exactly once, nothing else', () => {
   for (let seed = 1; seed <= 200; seed++) {
     const cats = allCats.filter((_, i) => (seed >> (i % 10)) & 1 || i === seed % 10);
     const deck = Core.buildDeck(DATA, { categories: cats, specials: false }, seeded(seed));
-    const expect = DATA.cards.filter((c) => cats.includes(c.category)).map((c) => c.id).sort();
-    assert.deepStrictEqual(deck.slice().sort(), expect, `seed ${seed}`);
+    const expect = Array.from(DATA.cards.filter((c) => cats.includes(c.category)).map((c) => c.id)).sort();
+    assert.deepStrictEqual(Array.from(deck).sort(), expect, `seed ${seed}`);
   }
 });
 test('specials: count ≈ 1 per 7, never first, never adjacent, no duplicates', () => {
@@ -169,6 +169,75 @@ test('consecutive real decks differ', () => {
   assert.notStrictEqual(a, b);
 });
 
+console.log('\nCard count & category balance');
+const catOf = Object.fromEntries(DATA.cards.map((c) => [c.id, c.category]));
+const spSet = new Set(DATA.specials.map((s) => s.id));
+test('deck has exactly the requested number of cards, no duplicates', () => {
+  for (let seed = 1; seed <= 300; seed++) {
+    const cats = Core.shuffle(allCats, seeded(seed * 3)).slice(0, 1 + (seed % 10));
+    const count = 1 + (seed % 40);
+    const plan = Core.deckPlan(DATA, { categories: cats, specials: seed % 2 === 0, count });
+    const deck = Core.buildDeck(DATA, { categories: cats, specials: seed % 2 === 0, count }, seeded(seed));
+    assert.strictEqual(deck.length, Math.min(count, plan.max), `seed ${seed}`);
+    assert.strictEqual(new Set(deck).size, deck.length, `dupes at seed ${seed}`);
+    assert.ok(deck.every((id) => spSet.has(id) || cats.includes(catOf[id])), `foreign card at seed ${seed}`);
+  }
+});
+test('question cards are spread evenly: category counts differ by at most 1', () => {
+  for (let seed = 1; seed <= 300; seed++) {
+    const cats = Core.shuffle(allCats, seeded(seed * 5)).slice(0, 2 + (seed % 9));
+    const deck = Core.buildDeck(DATA, { categories: cats, specials: true, count: 3 + (seed % 50) }, seeded(seed));
+    const n = {};
+    cats.forEach((c) => { n[c] = 0; });
+    deck.filter((id) => !spSet.has(id)).forEach((id) => { n[catOf[id]]++; });
+    const v = Object.values(n);
+    assert.ok(Math.max(...v) - Math.min(...v) <= 1, `seed ${seed}: ${JSON.stringify(n)}`);
+  }
+});
+test('balance holds at every point in the deck (stopping early is still even)', () => {
+  for (let seed = 1; seed <= 100; seed++) {
+    const cats = Core.shuffle(allCats, seeded(seed * 7)).slice(0, 3 + (seed % 8));
+    const deck = Core.buildDeck(DATA, { categories: cats, specials: false, count: 'all' }, seeded(seed));
+    const n = Object.fromEntries(cats.map((c) => [c, 0]));
+    deck.forEach((id, i) => {
+      n[catOf[id]]++;
+      const v = Object.values(n);
+      assert.ok(Math.max(...v) - Math.min(...v) <= 1, `seed ${seed} at card ${i + 1}`);
+    });
+  }
+});
+test('the same category never comes twice in a row (with 2+ categories)', () => {
+  for (let seed = 1; seed <= 200; seed++) {
+    const cats = Core.shuffle(allCats, seeded(seed * 11)).slice(0, 2 + (seed % 9));
+    const deck = Core.buildDeck(DATA, { categories: cats, specials: false, count: 'all' }, seeded(seed)).map((id) => catOf[id]);
+    for (let i = 1; i < deck.length; i++) assert.notStrictEqual(deck[i], deck[i - 1], `seed ${seed} at ${i}`);
+  }
+});
+test('which cards and which categories get the extra card vary between decks', () => {
+  const firsts = new Set();
+  const extras = new Set();
+  for (let seed = 1; seed <= 60; seed++) {
+    const deck = Core.buildDeck(DATA, { categories: allCats, specials: false, count: 13 }, seeded(seed));
+    firsts.add(deck[0]);
+    const n = {};
+    deck.forEach((id) => { n[catOf[id]] = (n[catOf[id]] || 0) + 1; });
+    Object.keys(n).filter((k) => n[k] === 2).forEach((k) => extras.add(k));
+  }
+  assert.ok(firsts.size > 20, `first cards: ${firsts.size}`);
+  assert.ok(extras.size >= 8, `categories receiving the extra cards: ${extras.size}`);
+});
+test('plan: specials ≈ 1 per 8, none below 5 cards, capped at the maximum', () => {
+  const p = (count, cats = allCats, specials = true) => Core.deckPlan(DATA, { categories: cats, specials, count });
+  assert.deepStrictEqual([p(20).general, p(20).special], [17, 3]);
+  assert.deepStrictEqual([p(10).general, p(10).special], [9, 1]);
+  assert.strictEqual(p(4).special, 0);
+  assert.deepStrictEqual([p('all').total, p('all').special], [80, 10]);
+  assert.deepStrictEqual([p(999).total, p(999).capped], [80, true]);
+  assert.deepStrictEqual([p(30, ['food']).total, p(30, ['food']).max, p(30, ['food']).capped], [8, 8, true]);
+  assert.strictEqual(p(20, allCats, false).special, 0);
+  assert.strictEqual(p(20, []).total, 0);
+});
+
 console.log('\nSaved state');
 test('missing / empty storage → fresh state, not flagged', () => {
   const r = Core.parseState(null, DATA);
@@ -186,7 +255,14 @@ test('corrupt JSON / wrong shapes → fresh state, flagged as recovered', () => 
 });
 test('settings: unknown categories dropped, bad types defaulted', () => {
   const r = Core.parseState(JSON.stringify({ settings: { categories: ['food', 'nope', 'food', 3], specials: 'yes', textSize: 'xxl' } }), DATA);
-  assert.deepStrictEqual(r.state.settings, { categories: ['food'], specials: true, textSize: 'md' });
+  assert.deepStrictEqual(r.state.settings, { categories: ['food'], specials: true, textSize: 'md', count: 'all' });
+});
+test('settings: card count — new users get 20, old saves keep the whole deck, junk falls back', () => {
+  assert.strictEqual(Core.parseState(null, DATA).state.settings.count, 20);
+  const c = (v) => Core.parseState(JSON.stringify({ settings: { count: v } }), DATA).state.settings.count;
+  assert.strictEqual(c(15), 15);
+  assert.strictEqual(c('all'), 'all');
+  for (const bad of [0, -3, 2.5, '10', null, 5000]) assert.strictEqual(c(bad), 20, String(bad));
 });
 test('session: unknown + duplicate ids removed, counters clamped', () => {
   const raw = { deck: ['food-01', 'ghost', 'food-02', 'food-01', 'sp-free-1', 'food-03'], drawn: 99, cursor: -5 };

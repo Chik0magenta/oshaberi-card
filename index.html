@@ -131,6 +131,8 @@
     <symbol id="ui-prev" viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="ui-next" viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="ui-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-linecap="round"/></symbol>
+    <symbol id="ui-minus" viewBox="0 0 24 24"><path d="M6 12h12" fill="none" stroke="currentColor" stroke-linecap="round"/></symbol>
+    <symbol id="ui-plus" viewBox="0 0 24 24"><path d="M12 6v12M6 12h12" fill="none" stroke="currentColor" stroke-linecap="round"/></symbol>
     <symbol id="ui-check" viewBox="0 0 24 24"><path d="M5 12.5 10 17.5 19 7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="ui-book" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
       <path d="M3.5 5.5C6.2 4.4 9.3 4.6 12 6.2c2.7-1.6 5.8-1.8 8.5-.7v13.3c-2.7-1.1-5.8-.9-8.5.7-2.7-1.6-5.8-1.8-8.5-.7z"/><path d="M12 6.2v13.3"/>
@@ -186,12 +188,34 @@
               <div class="cat-grid" id="cat-grid"></div>
             </fieldset>
 
+            <div class="count-field" role="group" aria-labelledby="count-legend">
+              <p class="field-legend" id="count-legend"><span>引く枚数</span><span class="ko" lang="ko">뽑을 카드 수</span></p>
+              <div class="count-row">
+                <div class="stepper">
+                  <button class="step-btn" type="button" data-step="-1" aria-label="1枚へらす">
+                    <svg class="ui-icon" aria-hidden="true"><use href="#ui-minus"/></svg>
+                  </button>
+                  <output class="count-out" id="count-out" aria-live="polite"><b id="count-value">20</b><span>枚</span></output>
+                  <button class="step-btn" type="button" data-step="1" aria-label="1枚ふやす">
+                    <svg class="ui-icon" aria-hidden="true"><use href="#ui-plus"/></svg>
+                  </button>
+                </div>
+                <div class="count-presets" id="count-presets">
+                  <button type="button" data-count="10" aria-pressed="false">10</button>
+                  <button type="button" data-count="20" aria-pressed="false">20</button>
+                  <button type="button" data-count="30" aria-pressed="false">30</button>
+                  <button type="button" data-count="all" aria-pressed="false">全部</button>
+                </div>
+              </div>
+              <p class="count-note" id="count-note" hidden></p>
+            </div>
+
             <div class="special-field">
               <label class="switch-row" for="special-switch">
                 <span class="special-swatch" aria-hidden="true"><svg><use href="#sp-common"/></svg></span>
                 <span class="switch-text">
                   <span class="switch-title">特別カードを入れる</span>
-                  <span class="switch-sub" data-seg>逆質問・二択など、話し方が変わるカード <span class="ko" lang="ko">특수 카드 포함</span></span>
+                  <span class="switch-sub" data-seg>逆質問・二択など、<span class="nowrap">話し方が変わるカード</span> <span class="ko" lang="ko">특수 카드 포함</span></span>
                 </span>
                 <input class="switch" type="checkbox" id="special-switch" role="switch" checked>
               </label>
